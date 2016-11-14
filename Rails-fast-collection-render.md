@@ -127,6 +127,7 @@ Sometimes different actions needs different set of columns per ORM object. You c
 [^1]: **Limitation: **If we take total time equal to ( *instatination-time* + *all-other-time* ), than resulting “optimized” time can’t be faster than *all-other-time*, when we just omitting instatination. 
 For example if we have istatination time as ‘t’, and total time is 4 times of the instatination time.
  ( i.e. *instatination-time* + *all-other-time = 4*t =>* all-other-time = 3*t ). Than if we speedup instantination by 50% than whole optimization we can get is: (3*t +t)/( 3t + t/2) = 1.14 times faster. OK let’s take the best for us 10 times instatination speedup, total speedup can be: 1.29 times! It’s not that we wanted after week of tuning and optimisation, killing and destroying all the fun of rails!
+
 [^2]**10 times is not so real example. ** I take real data table with **one real store **column and add **two test columns** of json and jsonb types, so I have **3 complex type columns**, you can consider this as an artificial **not a real data example.**
 
 **Resume: **Best efforts with smallest amount of struggling may be omiting json columns on some scopes. Also If you have LOTS of time, lots of complex columns that you don’t need everywhere and instatination time matters - you can try it at your risk. 
@@ -202,6 +203,7 @@ This is just an example, you can use this idea and make your own version of DB c
 So what bonuses we will have at the end? First, of course, we are practically **immune now to any reordering and subsetting of cached collection**. But bigger advance is string_agg! Now **we escaped all string reallocation and concatenation** as we usually have inside collection rendering. And how much faster it will be? Depends on collection size, nitro_pg_cache is **2-3 times faster** on reordering, subsetting and partially cached collections! It even ~ **1.15 times faster at first render** because of some interesting ideas of a cache algorithm. You can read more about benchmark, algorithms and results at [nitro_pg_cache gem repo](https://github.com/alekseyl/nitro_pg_cache).  
 
 [^1]: Again, just an example not the code quote.**
+
 **
 ## Record prerendering
 
