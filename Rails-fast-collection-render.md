@@ -17,7 +17,7 @@ There are two heavy part of page rendering in rails: collection instatination an
 
 ## Howto benchmark
 
-Inside Rails, and ruby, and gems there are many optimisation, and because of it - a careless benchmarking will lead to wrong results. In my opinion there are two ways to do it right: with rehearsal calling **Benchmark.bmbm** and/or using **benchmark-ips gem** also with caution. When I want to be absolutely sure I make layer cake with double set of measuring pieces of code like this:
+When it comes to benchmarking I use three different approaches. First is benchamrk with rehearsal **Benchmark.bmbm**, it gives nice reliable results, but to be absolutely sure, I usually test code pieces couple of times with different order or making some kind of code layer cake:
 
 
     Benchmark.bmbm do |bm| 
@@ -27,9 +27,8 @@ Inside Rails, and ruby, and gems there are many optimisation, and because of it 
       bm.report(:test_2) { test_2_code }
     end
 
-Try any of your benchmarking test with **bm instead of bmbm and mess with order of tested stuff **to see why you should not trust pure **bm**.
- 
-When benchmarking don’t forget that Benchmark.ips may run many times and inplace objects will also creates as many times, it’s better just to move all temporary objects in local variables. And **don’t forget to randomize your data! **Using Model.scope.limit(n) without reorder(‘random()’) can give you wrong ideas of your perfomance.
+Second way I used to perfomance comparision: **benchmark-ips gem**, again with caution. And the last is **rack mini-profiler gem**, to test cache behaviour and real page rendering boost.
+Also I tried to randomize everywhere it’s possible not only collection order but everything what’s possible.
 
 # Part I. Optimizing collection instatination.
 ## Replace ActiveRecord model “store” with jsonb DB column.
@@ -70,24 +69,24 @@ There isn’t any sufficient time difference between them if we use:
 
     Shipment.includes( purchase: :product ) 
 
-Yeap we solved N+1 problem for all relations, but we may got ourselves instatination of couple collections. Instead you can **move all to one DB request and use virtual attribute*:**
+Yeap we solved N+1 problem for all relations, but we may got ourselves instatination of couple collections. Instead you can **move all to one DB request and use virtual attribute**[^1]**:**
 
 
     # DB way
     Shipment.scope.joins(purchase: :product).select(["shipments.*", "sum(purchases.items_count * products.gross_weight) as gross_weight"]).group("shipments.id")
 
-So you have one DB request and you don’t need instatination of purchases and products collections**, and DB did the math.  
+So you have one DB request and you don’t need instatination of purchases and products collections[^2], and DB did the math.  
 
-*****There is a fourth way: we can add column gross_weight to Shipment and recalculate it each time something is changed, but this is not the point, the point is: know your DB, know it aggregation capabilities and sometimes it can speedup your code.
-**There is actually some problem here in case you are using includes inside your scope, because rails at this moment ignores virtual attributes for this case! This problem can be omitted with [**rails_select_on_includes**](https://github.com/alekseyl/rails_select_on_includes)** gem.**
+[^1]: There is a fourth way: we can add column gross_weight to Shipment and recalculate it each time something is changed, but this is not the point, the point is: know your DB, know it aggregation capabilities and sometimes it can speedup your code.
+[^2]: There is actually some problem here in case you are using includes inside your scope, because rails at this moment ignores virtual attributes for this case! This problem can be omitted with [**rails_select_on_includes**](https://github.com/alekseyl/rails_select_on_includes)** gem.**
 
 **Resume: **Moving calculations to DB request and skiping related collections instatinations give the significant speedup, noticeable at **collection html-rendering level.** In my test case** **between 1.7–2.2 times. 
 
 
-## Calculate collection cache key within DB-request*.
+## Calculate collection cache key within DB-request[^1].
 
 When you are using cache on collections, you can skip collection instatination by creating collection cache_key using DB aggregation capabilities.
-If you are using cache on collections you can optimize key generation using DB aggregation. For instance for PostgreSQL code will look something like**: 
+If you are using cache on collections you can optimize key generation using DB aggregation. For instance for PostgreSQL code will look something like[^2]: 
 
 
     collection.select(['md5(string_agg( id::text||updated_at::text )) as collection_hash'])[0].collection_hash
@@ -103,13 +102,13 @@ If you are using cache on collections you can optimize key generation using DB a
 
 - You’ll get one additional request to DB on **noncached **collection. 
 
-*It’s mostly related to rails <=4.2, in rails 5 new method for collection key was introduced, but still it’s implementation is far from being perfect, it will drop ALL collections caches ( but not record caches ) when ANY record in table changed. 
+[^1]: It’s mostly related to rails <=4.2, in rails 5 new method for collection key was introduced, but still it’s implementation is far from being perfect, it will drop ALL collections caches ( but not record caches ) when ANY record in table changed. 
 
-**This **is not the exact code** inside of pg_cache_key.
+[^2]: This **is not the exact code** inside of pg_cache_key.
 
 **Benchmarking**
-Talking real numbers on real server, within real page on complex collection with a complex relations: smallest collection ( = ten record per page ) complete server render*** goes from ~0.6s+ to ~ 0.5s, 100 records ~ 0.8s/0.5s, 250 ~ 1.1/0.5. **This gives us: 1.2–2.1 **times faster** per page. **If you go from hundred to kilos you will get more speedup bonus, the more complicated includes and records - the more you get from this optimization and vice-versa: small collection or simple models without relations means that bonus becames smaller. 
-***Measured with mini-profiler gem
+Talking real numbers on real server, within real page on complex collection with a complex relations: smallest collection ( = ten record per page ) complete server render[^3] goes from ~0.6s+ to ~ 0.5s, 100 records ~ 0.8s/0.5s, 250 ~ 1.1/0.5. **This gives us: 1.2–2.1 **times faster** per page. **If you go from hundred to kilos you will get more speedup bonus, the more complicated includes and records - the more you get from this optimization and vice-versa: small collection or simple models without relations means that bonus becames smaller. 
+[^3]: Measured with mini-profiler gem
 
 ## Partial instatination
 
@@ -117,7 +116,7 @@ Sometimes different actions needs different set of columns per ORM object. You c
 
 **Pluses**
 
-- It **may be** faster. How fast? Highly depends on data structure and ratio of used columns. I started from instantinating 75% of object columns and go to 1 or 2 columns being instantinated. In terms of intstantination results are*: **1.3–4.2 times faster** on simple type columns ( text, string, int, bool etc.), and **1.2–10 times** faster **when you exclude json/jsonb/store instatination. Also all this numbers recieved without any instatination callbacks like **after_find** and so.
+- It **may be** faster. How fast? Highly depends on data structure and ratio of used columns. I started from instantinating 75% of object columns and go to 1 or 2 columns being instantinated. In terms of intstantination results are[^1]: **1.3–4.2 times faster** on simple type columns ( text, string, int, bool etc.), and **1.2–10 times**[^2]** faster **when you exclude json/jsonb/store instatination. Also all this numbers recieved without any instatination callbacks like **after_find** and so.
 
 **Minuses**
 
@@ -125,10 +124,10 @@ Sometimes different actions needs different set of columns per ORM object. You c
 - If collection is small it can be even slower istead.
 - Writing too much of such code will make you sad believe me :)
 
-***Limitation: **If we take total time equal to ( *instatination-time* + *all-other-time* ), than resulting “optimized” time can’t be faster than *all-other-time*, when we just omitting instatination. 
+[^1]: **Limitation: **If we take total time equal to ( *instatination-time* + *all-other-time* ), than resulting “optimized” time can’t be faster than *all-other-time*, when we just omitting instatination. 
 For example if we have istatination time as ‘t’, and total time is 4 times of the instatination time.
  ( i.e. *instatination-time* + *all-other-time = 4*t =>* all-other-time = 3*t ). Than if we speedup instantination by 50% than whole optimization we can get is: (3*t +t)/( 3t + t/2) = 1.14 times faster. OK let’s take the best for us 10 times instatination speedup, total speedup can be: 1.29 times! It’s not that we wanted after week of tuning and optimisation, killing and destroying all the fun of rails!
-****10 times is not so real example. ** I take real data table with **one real store **column and add **two test columns** of json and jsonb types, so I have **3 complex type columns**, you can consider this as an artificial **not a real data example.**
+[^2]**10 times is not so real example. ** I take real data table with **one real store **column and add **two test columns** of json and jsonb types, so I have **3 complex type columns**, you can consider this as an artificial **not a real data example.**
 
 **Resume: **Best efforts with smallest amount of struggling may be omiting json columns on some scopes. Also If you have LOTS of time, lots of complex columns that you don’t need everywhere and instatination time matters - you can try it at your risk. 
 
@@ -181,7 +180,7 @@ Lets assume we have such structure now:
       has_many :nitro_caches, as: :nitro_cacheable, polymorhic: true
     end
 
-Than **cached collection **rendering will look like this*:
+Than **cached collection **rendering will look like this[^1]:
 
 
     =purchases.joins(:nitro_caches)
@@ -200,7 +199,9 @@ Now we can achieve significant speedup against memcache on subsetting or reorder
 This is just an example, you can use this idea and make your own version of DB caching or just use **nitro_pg_cache **and don’t think about all that it does behind the scene.
 
 **Benchmark**
-So what bonuses we will have at the end? First, of course, we are practically **immune now to any reordering and subsetting of cached collection**. But bigger advance is string_agg! Now **we escaped all string reallocation and concatenation** as we usually have inside collection rendering. And how much faster it will be? Depends on collection size, nitro_pg_cache is **2-3 times faster** on reordering, subsetting and partially cached collections! It even ~ **1.15 times faster at first render** because of some interesting ideas of a cache algorithm. You can read more about benchmark, algorithms and results at [nitro_pg_cache gem repo](https://github.com/alekseyl/nitro_pg_cache).  **
+So what bonuses we will have at the end? First, of course, we are practically **immune now to any reordering and subsetting of cached collection**. But bigger advance is string_agg! Now **we escaped all string reallocation and concatenation** as we usually have inside collection rendering. And how much faster it will be? Depends on collection size, nitro_pg_cache is **2-3 times faster** on reordering, subsetting and partially cached collections! It even ~ **1.15 times faster at first render** because of some interesting ideas of a cache algorithm. You can read more about benchmark, algorithms and results at [nitro_pg_cache gem repo](https://github.com/alekseyl/nitro_pg_cache).  
+
+[^1]: Again, just an example not the code quote.**
 **
 ## Record prerendering
 
