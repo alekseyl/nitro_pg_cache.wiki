@@ -36,9 +36,9 @@ Also I tried to randomize everywhere it’s possible not only collection order b
 In PostgreSQL 9.4 jsonb type was added. 
 
 If you have some legacy with ‘store’ or ‘serialize’ inside your model you can refactor it to jsonb column. Especially if you need some search or calculations against stored data.
-Doing so you will get**: **
+Doing so you will get: 
 
-- **1.4–1.6 faster **objects instatination. 
+- *1.4–1.6 faster* objects instatination. 
 - Can be addressed within DB calls using ->>, @> etc. syntax, i.e. **you can calculate, aggregate and so with DB engine**. 
 
 
@@ -69,7 +69,7 @@ There isn’t any sufficient time difference between them if we use:
 
     Shipment.includes( purchase: :product ) 
 
-Yeap we solved N+1 problem for all relations, but we may got ourselves instatination of couple collections. Instead you can **move all to one DB request and use virtual attribute**[^1]**:**
+Yeap we solved N+1 problem for all relations, but we may got ourselves instatination of couple collections. Instead you can **move all to one DB request and use virtual attribute**[^1]:
 
 
     # DB way
