@@ -71,13 +71,13 @@ There isn’t any sufficient time difference between them if we use:
 
 Yeap we solved N+1 problem for all relations, but we may got ourselves instatination of couple collections. Instead you can **move all to one DB request and use virtual attribute**[^1]:
 
+[^1]: There is a fourth way: we can add column gross_weight to Shipment and recalculate it each time something is changed, but this is not the point, the point is: know your DB, know it aggregation capabilities and sometimes it can speedup your code.
 
     # DB way
     Shipment.scope.joins(purchase: :product).select(["shipments.*", "sum(purchases.items_count * products.gross_weight) as gross_weight"]).group("shipments.id")
 
 So you have one DB request and you don’t need instatination of purchases and products collections[^2], and DB did the math.  
 
-[^1]: There is a fourth way: we can add column gross_weight to Shipment and recalculate it each time something is changed, but this is not the point, the point is: know your DB, know it aggregation capabilities and sometimes it can speedup your code.
 [^2]: There is actually some problem here in case you are using includes inside your scope, because rails at this moment ignores virtual attributes for this case! This problem can be omitted with [**rails_select_on_includes**](https://github.com/alekseyl/rails_select_on_includes)** gem.**
 
 **Resume: **Moving calculations to DB request and skiping related collections instatinations give the significant speedup, noticeable at **collection html-rendering level.** In my test case** **between 1.7–2.2 times. 
